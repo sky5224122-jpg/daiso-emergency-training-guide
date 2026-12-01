@@ -449,7 +449,7 @@ function mmss(sec){ sec=Math.max(0,Math.floor(sec)); var m=Math.floor(sec/60), s
 
 /* ── storage (per-device convenience only) ── */
 var KEY='claude-cse-v1';
-function blank(){ return {rec:{},bm:[],memo:{},kw:{},set:{fs:'m',theme:'system'},f1:{s:'all',t:'all',n:20,ord:'rand',only:false},f2:{fd:'mech',ty:'all'},mock:null,nt:'wrong',sets:{},plan:null,log:{},exd:{},exok:false,day:null}; }
+function blank(){ return {rec:{},bm:[],memo:{},kw:{},set:{fs:'m',theme:'system'},f1:{s:'all',t:'all',n:20,ord:'rand',only:false},f2:{fd:'mech',ty:'all'},mock:null,nt:'wrong',sets:{},plan:null,log:{},exd:{},exok:false,day:null,cur:null}; }
 var S = (function(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(!v) return blank(); var b=blank(); for(var k in b){ if(v[k]===undefined) v[k]=b[k]; } return v; }catch(e){ return blank(); } })();
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
 function isBm(id){ return S.bm.indexOf(id)>=0; }
@@ -581,6 +581,7 @@ function wrongList(){ return QB1.filter(function(q){ var r=S.rec[q.id]; return r
 function viewHome(){
   var st=stat1(QB1), wl=wrongList().length;
   var h='';
+  h+=curCardHTML();
   h+=planCardHTML();
   h+='<section class="hero"><span class="eyebrow">2027년 제17회 시험 대비 · 문항 '+QB1.length+' + '+QB2.length+'</span>'+
      '<h1>산업안전지도사 1·2차 문제은행</h1>'+
@@ -625,6 +626,7 @@ function viewHome(){
 
 function viewP1(){
   var f=S.f1, h='';
+  h+=curCardHTML();
   if(S.mock && !S.mock.done){ var left=Math.max(0,(S.mock.end-Date.now())/1000);
     h+='<section class="panel" style="border-color:var(--sig-blue)"><div class="panel-h"><h2>진행 중인 모의고사</h2><span class="mono">남은 시간 '+mmss(left)+'</span></div><div class="row"><button class="btn primary" type="button" data-act="mock-resume">이어서 풀기</button><button class="btn ghost" type="button" data-act="mock-quit">그만두기</button></div></section>'; }
   var pool=filter1();
@@ -721,9 +723,16 @@ var timerH=null;
 
 function startLearn(ids,title){
   if(!ids.length) return;
-  Q={mode:'learn',ids:ids,i:0,ans:{},title:title,back:curView};
-  openOverlay('quiz');
+  Q={mode:'learn',ids:ids,i:0,ans:{},title:title,back:curView,sv:ids.length>1};
+  saveCur(); openOverlay('quiz');
 }
+/* 이어 풀기: 풀던 문제 묶음과 위치를 기기에 저장 */
+function saveCur(){ if(!Q||Q.mode!=='learn'||!Q.sv) return; S.cur={ids:Q.ids,i:Q.i,ans:Q.ans,title:Q.title,back:Q.back,t:Date.now()}; save(); }
+function clearCur(){ if(S.cur){ S.cur=null; save(); } }
+function curValid(){ var c=S.cur; return !!(c&&c.ids&&c.ids.length&&c.ids.every(function(id){return BY1[id];})); }
+function resumeLearn(){ if(!curValid()){ clearCur(); rerender(); return; } var c=S.cur; Q={mode:'learn',ids:c.ids,i:Math.min(c.i||0,c.ids.length-1),ans:c.ans||{},title:c.title,back:c.back||'home',sv:true}; openOverlay('quiz'); }
+function curCardHTML(){ if(!curValid()) return ''; var c=S.cur, n=c.ids.length, done=c.ids.filter(function(id){return c.ans&&c.ans[id]!=null;}).length;
+  return '<section class="panel" style="border-color:var(--sig-blue)"><div class="panel-h"><h2>풀던 문제 이어서</h2><span class="mono">'+done+' / '+n+'</span></div><p class="small muted">'+esc(c.title)+' · '+(c.i+1)+'번째 문항에서 멈춤</p><div class="qprog" style="margin:8px 0 10px"><i style="width:'+pct(done,n)+'%"></i></div><div class="row"><button class="btn primary" type="button" data-act="cur-resume" style="flex:1">'+IC.play+' 이어서 풀기</button><button class="btn ghost" type="button" data-act="cur-quit">그만두기</button></div></section>'; }
 function openOverlay(kind){ OV=kind; if(location.hash==='#'+kind) renderOverlay(); else location.hash=kind; }
 function closeOverlay(to){ OV=null; stopTimer(); stopListen(); $('#overlay').innerHTML=''; document.body.style.overflow=''; location.replace('#'+(to||curView||'home')); }
 
@@ -795,6 +804,7 @@ function gridHTML(){
 }
 
 function finishLearn(){
+  if(Q.sv) clearCur();
   var ids=Q.ids, ok=0; ids.forEach(function(id){ if(Q.ans[id]===BY1[id].a) ok++; });
   R={kind:'learn',ids:ids,ans:Q.ans,ok:ok,title:Q.title,back:Q.back};
   OV='result'; renderOverlay();
@@ -1219,6 +1229,7 @@ var curView='home';
 function route(){
   var h=location.hash.replace('#','');
   if(OVK[h]){
+    if(h==='quiz'&&!Q&&curValid()){ var c0=S.cur; Q={mode:'learn',ids:c0.ids,i:Math.min(c0.i||0,c0.ids.length-1),ans:c0.ans||{},title:c0.title,back:c0.back||'home',sv:true}; }
     var ok=(h==='quiz'&&Q&&Q.mode!=='mock')||(h==='mock'&&Q&&Q.mode==='mock'&&S.mock&&!S.mock.done)||(h==='result'&&R)||(h==='q2'&&D2)||(h==='set2'&&SET2)||(h==='listen'&&LS);
     if(!ok){ location.replace('#'+curView); return; }
     if(!OV) OV=h;
@@ -1262,13 +1273,15 @@ document.addEventListener('click',function(e){
     case 'k-mock': startMock(kIds(), K_RD+' 기출 실전'); break;
     case 'set2-k': startSet2(true); break;
     case 'mock-resume': resumeMock(); break;
+    case 'cur-resume': resumeLearn(); break;
+    case 'cur-quit': clearCur(); rerender(); break;
     case 'mock-quit': S.mock=null; save(); rerender(); break;
     case 'opt': { var q=BY1[Q.ids[Q.i]], k=+d.k;
-      if(Q.mode==='learn'){ if(Q.ans[q.id]!=null) break; Q.ans[q.id]=k; record(q.id,k===q.a); renderOverlay(true); var ex=$('.exp'); if(ex) ex.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+      if(Q.mode==='learn'){ if(Q.ans[q.id]!=null) break; Q.ans[q.id]=k; record(q.id,k===q.a); saveCur(); renderOverlay(true); var ex=$('.exp'); if(ex) ex.scrollIntoView({block:'nearest',behavior:'smooth'}); }
       else if(Q.mode==='mock'){ Q.ans[q.id]=k; S.mock.ans=Q.ans; save(); renderOverlay(true); }
       break; }
-    case 'qnext': if(Q.i<Q.ids.length-1){ Q.i++; if(Q.mode==='mock'){ S.mock.i=Q.i; save(); } renderOverlay(); } break;
-    case 'qprev': if(Q.i>0){ Q.i--; if(Q.mode==='mock'){ S.mock.i=Q.i; save(); } renderOverlay(); } break;
+    case 'qnext': if(Q.i<Q.ids.length-1){ Q.i++; if(Q.mode==='mock'){ S.mock.i=Q.i; save(); } saveCur(); renderOverlay(); } break;
+    case 'qprev': if(Q.i>0){ Q.i--; if(Q.mode==='mock'){ S.mock.i=Q.i; save(); } saveCur(); renderOverlay(); } break;
     case 'qjump': Q.i=+d.i; Q.grid=false; if(Q.mode==='mock'){ S.mock.i=Q.i; save(); } renderOverlay(); break;
     case 'qgrid': Q.grid=!Q.grid; renderOverlay(); if(Q.grid){ var g=$('.qgrid'); if(g) g.scrollIntoView({block:'center'}); } break;
     case 'qbm': toggleBm(Q.ids[Q.i]); renderOverlay(true); break;
@@ -1281,7 +1294,7 @@ document.addEventListener('click',function(e){
     case 'res-close': closeOverlay(R.back); break;
     case 'res-review': Q={mode:'review',ids:R.ids,i:0,ans:R.ans,title:R.title.replace(' 결과','')+' 해설',back:R.back}; OV='quiz'; renderOverlay(); break;
     case 'res-jump': Q={mode:'review',ids:R.ids,i:+d.i,ans:R.ans,title:R.title.replace(' 결과','')+' 해설',back:R.back}; OV='quiz'; renderOverlay(); break;
-    case 'res-wrong': { var wids=R.ids.filter(function(id){ return R.ans[id]!==BY1[id].a; }); Q={mode:'learn',ids:shuffle(wids),i:0,ans:{},title:'틀린 문항 다시 풀기',back:R.back}; OV='quiz'; renderOverlay(); break; }
+    case 'res-wrong': { var wids=R.ids.filter(function(id){ return R.ans[id]!==BY1[id].a; }); Q={mode:'learn',ids:shuffle(wids),i:0,ans:{},title:'틀린 문항 다시 풀기',back:R.back,sv:wids.length>1}; saveCur(); OV='quiz'; renderOverlay(); break; }
     case 'f2': S.f2[d.k]=d.v; save(); rerender(); break;
     case 'nt': S.nt=d.v; save(); rerender(); break;
     case 'open2': { var ids3=list2ids(d.list); var i3=ids3.indexOf(d.id); D2={ids:ids3.length?ids3:[d.id],i:i3<0?0:i3,show:{},back:curView}; openOverlay('q2'); break; }
