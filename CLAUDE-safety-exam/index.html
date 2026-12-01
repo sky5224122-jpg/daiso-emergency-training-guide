@@ -449,7 +449,7 @@ function mmss(sec){ sec=Math.max(0,Math.floor(sec)); var m=Math.floor(sec/60), s
 
 /* ── storage (per-device convenience only) ── */
 var KEY='claude-cse-v1';
-function blank(){ return {rec:{},bm:[],memo:{},kw:{},set:{fs:'m',theme:'system'},f1:{s:'all',t:'all',n:20,ord:'rand',only:false},f2:{fd:'mech',ty:'all'},mock:null,nt:'wrong',sets:{},plan:null,log:{},exd:{},exok:false,day:null,cur:null}; }
+function blank(){ return {rec:{},bm:[],memo:{},kw:{},set:{fs:'m',theme:'system'},f1:{s:'all',t:'all',n:20,ord:'rand',only:false},f2:{fd:'mech',ty:'all'},mock:null,nt:'wrong',sets:{},plan:null,log:{},exd:{},exok:false,day:null,cur:null,lsc:null}; }
 var S = (function(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(!v) return blank(); var b=blank(); for(var k in b){ if(v[k]===undefined) v[k]=b[k]; } return v; }catch(e){ return blank(); } })();
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
 function isBm(id){ return S.bm.indexOf(id)>=0; }
@@ -582,6 +582,7 @@ function viewHome(){
   var st=stat1(QB1), wl=wrongList().length;
   var h='';
   h+=curCardHTML();
+  h+=lscCardHTML();
   h+=planCardHTML();
   h+='<section class="hero"><span class="eyebrow">2027년 제17회 시험 대비 · 문항 '+QB1.length+' + '+QB2.length+'</span>'+
      '<h1>산업안전지도사 1·2차 문제은행</h1>'+
@@ -627,6 +628,7 @@ function viewHome(){
 function viewP1(){
   var f=S.f1, h='';
   h+=curCardHTML();
+  h+=lscCardHTML();
   if(S.mock && !S.mock.done){ var left=Math.max(0,(S.mock.end-Date.now())/1000);
     h+='<section class="panel" style="border-color:var(--sig-blue)"><div class="panel-h"><h2>진행 중인 모의고사</h2><span class="mono">남은 시간 '+mmss(left)+'</span></div><div class="row"><button class="btn primary" type="button" data-act="mock-resume">이어서 풀기</button><button class="btn ghost" type="button" data-act="mock-quit">그만두기</button></div></section>'; }
   var pool=filter1();
@@ -1158,8 +1160,16 @@ function startListen(ids,title){
   if(!ids.length) return;
   if(!TTS){ pop('이 브라우저는 음성 읽기를 지원하지 않습니다. 크롬이나 사파리에서 열어 주세요.'); return; }
   LS={ids:ids,i:0,k:0,title:title,back:curView,on:false,tok:0,ph:'q',cd:0};
-  openOverlay('listen'); playListen();
+  saveLsc(); openOverlay('listen'); playListen();
 }
+/* 이어 듣기: 듣던 묶음과 문항 위치를 기기에 저장 */
+function saveLsc(){ if(!LS||LS.ids.length<2) return; S.lsc={ids:LS.ids,i:LS.i,title:LS.title,back:LS.back,t:Date.now()}; save(); }
+function clearLsc(){ if(S.lsc){ S.lsc=null; save(); } }
+function lscValid(){ var c=S.lsc; return !!(c&&c.ids&&c.ids.length&&c.ids.every(function(id){return BY1[id];})); }
+function lsFromSaved(){ var c=S.lsc; LS={ids:c.ids,i:Math.min(c.i||0,c.ids.length-1),k:0,title:c.title,back:c.back||'home',on:false,tok:0,ph:'q',cd:0}; }
+function resumeListen(){ if(!lscValid()){ clearLsc(); rerender(); return; } if(!TTS){ pop('이 브라우저는 음성 읽기를 지원하지 않습니다. 크롬이나 사파리에서 열어 주세요.'); return; } lsFromSaved(); openOverlay('listen'); playListen(); }
+function lscCardHTML(){ if(!lscValid()) return ''; var c=S.lsc, n=c.ids.length;
+  return '<section class="panel" style="border-color:var(--sig-blue)"><div class="panel-h"><h2>듣던 문제 이어서</h2><span class="mono">'+(c.i+1)+' / '+n+'</span></div><p class="small muted">'+esc(c.title)+' · '+(c.i+1)+'번째 문항부터 다시 읽어 줍니다</p><div class="qprog" style="margin:8px 0 10px"><i style="width:'+pct(c.i,n)+'%"></i></div><div class="row"><button class="btn primary" type="button" data-act="lsc-resume" style="flex:1">'+IC.ear+' 이어서 듣기</button><button class="btn ghost" type="button" data-act="lsc-quit">그만두기</button></div></section>'; }
 function lsWake(on){
   try{ if(on){ if(!WL && navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ WL=l; l.addEventListener('release',function(){ WL=null; }); }).catch(function(){}); }
        else if(WL){ WL.release(); WL=null; } }catch(e){}
@@ -1170,7 +1180,7 @@ function pauseListen(){ if(!LS) return; LS.on=false; LS.tok++; clearTimeout(LS.t
 function stopListen(){ if(LS){ pauseListen(); LS=null; } }
 function lsGo(i,ph){
   if(!LS || i<0 || i>=LS.ids.length) return;
-  pauseListen(); LS.i=i; LS.segs=lsSegs(BY1[LS.ids[i]]); LS.k=0;
+  pauseListen(); LS.i=i; LS.segs=lsSegs(BY1[LS.ids[i]]); LS.k=0; if(LS.ids.length>1){ LS.done=false; saveLsc(); }
   if(ph){ for(var j=0;j<LS.segs.length;j++){ if(LS.segs[j].ph===ph && !LS.segs[j].w){ LS.k=j; break; } } }
   LS.ph=LS.segs[LS.k].ph; renderOverlay(); playListen();
 }
@@ -1181,8 +1191,8 @@ function runSeg(tok){
   var seg=LS.segs[LS.k];
   if(!seg){ // 다음 문항으로
     lg().ls++; save();
-    if(LS.i<LS.ids.length-1){ LS.i++; LS.k=0; LS.segs=lsSegs(BY1[LS.ids[LS.i]]); LS.ph='q'; renderOverlay(); return runSeg(tok); }
-    LS.on=false; lsWake(false); LS.k=0; LS.done=true; renderOverlay(true);
+    if(LS.i<LS.ids.length-1){ LS.i++; LS.k=0; LS.segs=lsSegs(BY1[LS.ids[LS.i]]); LS.ph='q'; saveLsc(); renderOverlay(); return runSeg(tok); }
+    LS.on=false; lsWake(false); LS.k=0; LS.done=true; clearLsc(); renderOverlay(true);
     var u0=new SpeechSynthesisUtterance('모든 문제를 다 들으셨습니다.'); u0.lang='ko-KR'; if(lsVoice()) u0.voice=lsVoice(); TTS.speak(u0); return;
   }
   LS.ph=seg.ph;
@@ -1229,6 +1239,7 @@ var curView='home';
 function route(){
   var h=location.hash.replace('#','');
   if(OVK[h]){
+    if(h==='listen'&&!LS&&TTS&&lscValid()) lsFromSaved();
     if(h==='quiz'&&!Q&&curValid()){ var c0=S.cur; Q={mode:'learn',ids:c0.ids,i:Math.min(c0.i||0,c0.ids.length-1),ans:c0.ans||{},title:c0.title,back:c0.back||'home',sv:true}; }
     var ok=(h==='quiz'&&Q&&Q.mode!=='mock')||(h==='mock'&&Q&&Q.mode==='mock'&&S.mock&&!S.mock.done)||(h==='result'&&R)||(h==='q2'&&D2)||(h==='set2'&&SET2)||(h==='listen'&&LS);
     if(!ok){ location.replace('#'+curView); return; }
@@ -1320,6 +1331,8 @@ document.addEventListener('click',function(e){
     case 'ls-again': lsGo(LS.i); break;
     case 'ls-answer': lsGo(LS.i,'ans'); break;
     case 'ls-set': S.set[d.k]= d.k==='vx' ? d.v : +d.v; save(); renderOverlay(true); break;
+    case 'lsc-resume': resumeListen(); break;
+    case 'lsc-quit': clearLsc(); rerender(); break;
     case 'ls-close': closeOverlay(LS.back); break;
   }
 });
