@@ -34,7 +34,7 @@ for (const q of QB1) {
 for (const q of QB2) {
   const where = q.id;
   if (!q.id || ids.has(q.id)) errs.push(`ID 중복/누락: ${where}`); ids.add(q.id);
-  if (!['mech', 'elec', 'cons'].includes(q.fd)) errs.push(`${where} 분야 코드 오류 ${q.fd}`);
+  if (!['mech', 'elec', 'chem', 'cons'].includes(q.fd)) errs.push(`${where} 분야 코드 오류 ${q.fd}`);
   if (!['s', 'l'].includes(q.ty)) errs.push(`${where} 유형 오류`);
   if (q.pt !== (q.ty === 's' ? 5 : 25)) errs.push(`${where} 배점 오류`);
   if (!q.q || !q.ans || !Array.isArray(q.kw) || q.kw.length < 3) errs.push(`${where} 필수 항목 누락(q/ans/kw)`);
