@@ -444,7 +444,11 @@ mark{background:var(--yellow-soft);color:inherit;padding:0 1px;border-radius:3px
 <script src="data/CLAUDE-ex-99.js"></script>
 <script src="data/CLAUDE-q2-cons.js"></script>
 <script src="data/CLAUDE-q2-elec.js"></script>
+<script src="data/CLAUDE-q2-chem.js"></script>
+<script src="data/CLAUDE-q2-cons-2.js"></script>
+<script src="data/CLAUDE-q2-elec-2.js"></script>
 <script src="data/CLAUDE-q2-mech.js"></script>
+<script src="data/CLAUDE-q2-mech-2.js"></script>
 <!-- DATA:END -->
 <script>try{var __k=localStorage.getItem('claude-k16-v1'); if(__k) (0,eval)(__k);}catch(e){}</script>
 <script>
@@ -457,8 +461,8 @@ var SUBJ = {
   diag:{name:'기업진단·지도',short:'기업진단',no:'Ⅲ'}
 };
 var SKEYS = ['law','gen','diag'];
-var FIELD = {mech:'기계안전공학',elec:'전기안전공학',cons:'건설안전공학'};
-var FKEYS = ['mech','elec','cons'];
+var FIELD = {mech:'기계안전공학',elec:'전기안전공학',chem:'화공안전공학',cons:'건설안전공학'};
+var FKEYS = ['mech','elec','chem','cons'];
 var NUM = ['①','②','③','④','⑤'];
 var BY1 = {}; QB1.forEach(function(q){ BY1[q.id]=q; });
 var BY2 = {}; QB2.forEach(function(q){ BY2[q.id]=q; });
