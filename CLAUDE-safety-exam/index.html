@@ -341,6 +341,13 @@ a.btn{text-decoration:none;text-align:center}
 .srch-it b{font-weight:600;line-height:1.55;word-break:break-all}
 .srch-it.gl{cursor:default;display:block;font-size:var(--f-sm);line-height:1.6}
 mark{background:var(--yellow-soft);color:inherit;padding:0 1px;border-radius:3px}
+.flash{appearance:none;width:100%;min-height:46vh;border:2px solid var(--ink);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;padding:22px 18px;display:flex;flex-direction:column;gap:16px;justify-content:center;text-align:left;cursor:pointer}
+.flash.on{border-color:var(--sig-blue)}
+.fl-q{font-size:var(--f-lg);font-weight:700;line-height:1.5}
+.fl-a{font-size:var(--f-md);line-height:1.75;color:var(--ink-2);border-top:1px dashed var(--line-2);padding-top:14px}
+.fl-tip{display:block;margin-top:10px;color:var(--sig-blue)}
+.card .ttl{font-size:var(--f-sm);line-height:1.5;font-weight:600}
+.ivp{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -360,7 +367,7 @@ mark{background:var(--yellow-soft);color:inherit;padding:0 1px;border-radius:3px
     <a class="tab" href="#p1" data-tab="p1"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>1차</a>
     <a class="tab" href="#p2" data-tab="p2"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>2차</a>
     <a class="tab" href="#notes" data-tab="notes"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>오답·북마크</a>
-    <a class="tab" href="#terms" data-tab="terms"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-4a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h5z"/></svg>용어</a>
+    <a class="tab" href="#terms" data-tab="terms"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-4a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h5z"/></svg>암기</a>
   </div>
 </nav>
 <div id="overlay"></div>
@@ -369,6 +376,8 @@ mark{background:var(--yellow-soft);color:inherit;padding:0 1px;border-radius:3px
 
 <!-- DATA:START -->
 <script src="data/CLAUDE-glossary.js"></script>
+<script src="data/CLAUDE-cards.js"></script>
+<script src="data/CLAUDE-iv.js"></script>
 <script src="data/CLAUDE-q1-law.js"></script>
 <script src="data/CLAUDE-q1-general.js"></script>
 <script src="data/CLAUDE-q1-diag.js"></script>
@@ -736,7 +745,10 @@ function viewNotes(){
 }
 
 function viewTerms(){
-  var h='<section class="panel"><div class="panel-h"><h2>용어 사전</h2><span>'+GL.length+'개 · 영어(한글 발음, 뜻, 사용되는 의미)</span></div>';
+  var tt=S.tt||'mem', h='<div class="seg" role="group" aria-label="암기 메뉴" style="margin-bottom:12px">'+[['mem','암기 카드 '+CARDS.length],['iv','3차 면접 '+IVQ.length],['gl','용어 사전']].map(function(o){ return '<button type="button" data-act="tt" data-v="'+o[0]+'" aria-pressed="'+(tt===o[0])+'">'+o[1]+'</button>'; }).join('')+'</div>';
+  if(tt==='mem') return h+memPanelHTML();
+  if(tt==='iv') return h+ivPanelHTML();
+  h+='<section class="panel"><div class="panel-h"><h2>용어 사전</h2><span>'+GL.length+'개 · 영어(한글 발음, 뜻, 사용되는 의미)</span></div>';
   h+='<input class="search" id="term-q" type="search" placeholder="예: FTA, 위험성, 페일세이프" autocomplete="off" value="'+esc(termQ)+'"></section>';
   h+='<div class="gl" id="gl">'+glRows(termQ)+'</div>';
   return h;
@@ -781,6 +793,8 @@ function renderOverlay(keep){
   else if(OV==='set2') el.innerHTML=set2HTML();
   else if(OV==='listen') el.innerHTML=listenHTML();
   else if(OV==='search') el.innerHTML=searchHTML();
+  else if(OV==='card') el.innerHTML=cardsHTML();
+  else if(OV==='iv') el.innerHTML=ivHTML();
   var o=$('.overlay',el); if(o) o.scrollTop=keep?top:0;
   if(OV==='mock'||(OV==='set2'&&SET2&&!SET2.graded)) startTimer(); else stopTimer();
 }
@@ -1043,7 +1057,9 @@ function buildToday(){
         else tasks.push({k:'weak',nm:'약점 단원 '+(P.tgt?Math.round(P.tgt/2):30)+'문항',ds:weakTopics().slice(0,3).map(function(w){return w.tp+' '+w.acc+'%';}).join(' · ')||'정답률이 낮은 단원',tg:P.tgt?Math.round(P.tgt/2):30});
       }
       if(P.both) tasks.push({k:'p2',nm:'2차 '+FIELD[P.fd].replace('안전공학','')+' 1문항 답안 쓰기',ds:'모범답안을 보기 전에 먼저 써 봅니다',tg:1});
+      tasks.push({k:'card',nm:'암기 카드 20장',ds:'숫자·목록·이론 — 모르는 카드부터',tg:20});
     } else if(ph.k==='p4'){
+      tasks.push({k:'card',nm:'암기 카드 40장 총정리',ds:'「다시 볼래요」 카드 위주',tg:40});
       if(wl) tasks.push({k:'rev',nm:'오답 '+Math.min(wl,60)+'개 총정리',ds:'시험 전 마지막 점검',tg:Math.min(wl,60)});
       if(HAS_K) tasks.push({k:'kx',nm:K_RD+' 기출 다시 보기',ds:K_RD+' 기출 '+kIds().length+'문항',tg:20});
       tasks.push({k:'listen',nm:'음성으로 20문항 듣기',ds:'이동 중에 마지막 정리',tg:20});
@@ -1052,6 +1068,7 @@ function buildToday(){
       tasks.push({k:'p2',nm:'2차 '+FIELD[P.fd].replace('안전공학','')+' 3문항 답안 쓰기',ds:'단답 2 + 논술 1 · 쓴 뒤 키워드로 자기채점',tg:3});
       if(we) tasks.push({k:'set2',nm:'2차 실전 세트 (100분)',ds:'단답 5 + 논술 4 중 3',tg:1});
     } else if(ph.k==='p6'){
+      tasks.push({k:'iv',nm:'3차 면접 질문 3개 소리 내어 답하기',ds:'요지와 비교, 필요하면 AI 면접관 평가',tg:3});
       tasks.push({k:'p2',nm:'2차 모범답안 2개 소리 내어 설명하기',ds:'면접관에게 말하듯 3분 안에',tg:2});
       tasks.push({k:'listen',nm:'법령·핵심 문항 20개 듣기',ds:'운전·이동 중',tg:20});
     }
@@ -1059,12 +1076,12 @@ function buildToday(){
   return {d:dk(),rest:rest,ph:ph.k,tasks:tasks};
 }
 function todayPlan(){
-  var sig=JSON.stringify([planCfg(),S.exd||{}]);
+  var sig=JSON.stringify([planCfg(),S.exd||{},'v2']); // v2: 암기 카드·면접 과제 추가
   if(!(S.day && S.day.d===dk() && S.day.sig===sig)){ S.day=buildToday(); S.day.sig=sig; save(); }
   return S.day;
 }
 function taskDone(t){ var L=(S.log||{})[dk()]||{n:0,nw:0,wr:0,mk:0,ls:0,s2:0,p2:[]};
-  var v = t.k==='new'?L.nw : t.k==='rev'?L.wr : t.k==='weak'?Math.max(0,L.n-L.nw-L.wr) : t.k==='mock'?L.mk : t.k==='p2'?(L.p2||[]).length : t.k==='set2'?L.s2 : t.k==='listen'?L.ls : t.k==='kx'?L.n : 0;
+  var v = t.k==='card'?(L.cd||0) : t.k==='iv'?(L.iv||0) : t.k==='new'?L.nw : t.k==='rev'?L.wr : t.k==='weak'?Math.max(0,L.n-L.nw-L.wr) : t.k==='mock'?L.mk : t.k==='p2'?(L.p2||[]).length : t.k==='set2'?L.s2 : t.k==='listen'?L.ls : t.k==='kx'?L.n : 0;
   return Math.min(v,t.tg); }
 function planStart(k){
   var tp=todayPlan(), t=tp.tasks.filter(function(x){return x.k===k;})[0]; if(!t) return;
@@ -1077,6 +1094,8 @@ function planStart(k){
   else if(k==='listen'){ var lw=shuffle(wrongList()).concat(shuffle(QB1)).map(function(q){return q.id;}); var seen={}; startListen(lw.filter(function(id){ if(seen[id]) return false; seen[id]=1; return true; }).slice(0,20),'오늘의 듣기'); }
   else if(k==='p2'){ var ids=p2Ids(); D2={ids:ids,i:0,show:{},back:'plan'}; openOverlay('q2'); }
   else if(k==='set2'){ S.f2.fd=planCfg().fd; save(); startSet2(); }
+  else if(k==='card'){ startCards('all'); }
+  else if(k==='iv'){ startIV('all'); }
 }
 function streak(){ var n=0, d=today0(); var act=function(x){ var L=(S.log||{})[dk(x)]; return L && (L.n||L.ls||(L.p2&&L.p2.length)||L.s2); };
   if(!act(d)) d=addD(d,-1); while(act(d)){ n++; d=addD(d,-1); } return n; }
@@ -1428,7 +1447,7 @@ function srchRun(text,flt){
     if(x.k==='g') sc+=4; out.push({k:x.k,id:x.id,sc:sc}); });
   return out.sort(function(p,q){ return q.sc-p.sc; });
 }
-function hl(text,terms){ var h=esc(text); terms.forEach(function(t){ if(t.length<1) return; var re=new RegExp(esc(t).replace(/[.*+?^${}()|[\]\\]/g,'\\/* ═════════ ROUTER ═════════ */'),'gi'); h=h.replace(re,function(m){ return '<mark>'+m+'</mark>'; }); }); return h; }
+function hl(text,terms){ var h=esc(text); terms.forEach(function(t){ if(t.length<1) return; var re=new RegExp(esc(t).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); h=h.replace(re,function(m){ return '<mark>'+m+'</mark>'; }); }); return h; }
 function snip(text,terms){ var s=String(text||'').replace(/\n+/g,' '), low=s.toLowerCase(), at=-1; terms.forEach(function(t){ var i=low.indexOf(t.toLowerCase()); if(i>=0&&(at<0||i<at)) at=i; }); if(at<0) return s.slice(0,90)+(s.length>90?'…':''); var st=Math.max(0,at-30); return (st>0?'…':'')+s.slice(st,st+100)+(s.length>st+100?'…':''); }
 function srchResHTML(){
   var q=SR.q.trim(); if(!q) return '<div class="notice"><b>무엇이든 찾아보세요</b><span>예: 안전난간 높이 · 유해위험방지계획서 · 하인리히 · 작업환경측정 주기 · 접지 · 비계</span><span>문제·선지·해설·2차 모범답안·용어 사전을 한꺼번에 찾습니다. 띄어쓰기는 달라도 찾아집니다.</span></div>';
@@ -1480,16 +1499,86 @@ function k1(q,p){ return '1:'+q.id+':'+(p!=null&&p!==q.a?p:0); }
 function k2(q){ return '2:'+q.id+':'+hsh(String(S.memo[q.id]||'').trim()); }
 function aiBtn(act,id,key){ var has=!!aiCache()[key]; return '<button class="btn block ai-btn" type="button" data-act="'+act+'" data-id="'+id+'">'+IC.spark+(has?' 저장된 AI 보강 해석 보기':' AI 보강 해석 — 수석 출제위원')+'</button>'; }
 
+/* ═════════ 암기 카드 · 3차 면접 ═════════ */
+var CARDS=window.CARDS||[], IVQ=window.IV||[], CD=null, IVS=null;
+var CSUB={law:'법령',gen:'안전일반',diag:'기업진단',mech:'2차 기계',elec:'2차 전기',cons:'2차 건설'};
+var IVCAT={kn:'전문지식',ap:'응용·사례',mech:'전공 기계',elec:'전공 전기',cons:'전공 건설',et:'사명감·윤리',pr:'발표·태도'};
+function memSt(id){ S.mem=S.mem||{}; return S.mem[id]; }
+function cardPool(f){ return CARDS.filter(function(c){ return !f||f==='all'||c.s===f; }); }
+function cardOrder(L){ // 모르는 카드 → 처음 보는 카드 → 오래전에 외운 카드
+  var w=[],n=[],k=[]; L.forEach(function(c){ var m=memSt(c.id); if(!m) n.push(c); else if(!m.k) w.push(c); else k.push(c); });
+  k.sort(function(a,b){ return (memSt(a.id).t||0)-(memSt(b.id).t||0); });
+  return shuffle(w).concat(shuffle(n),k).map(function(c){return c.id;});
+}
+function startCards(f,ids){ var L=ids||cardOrder(cardPool(f||S.cf||'all')); if(!L.length) return; CD={ids:L,i:0,flip:false,back:curView}; openOverlay('card'); }
+function cardsHTML(){
+  var c=CARDS.filter(function(x){return x.id===CD.ids[CD.i];})[0], n=CD.ids.length, m=memSt(c.id);
+  var h='<div class="overlay" role="dialog" aria-label="암기 카드"><div class="ohead"><div class="ohead-in"><button class="icon-btn" type="button" data-act="cd-close" aria-label="닫기">'+IC.x+'</button><div class="ohead-t"><b>암기 카드 · '+esc(CSUB[c.s]||'')+'</b><small>'+(CD.i+1)+' / '+n+(m?(m.k?' · 외운 카드':' · 다시 볼 카드'):' · 처음')+'</small></div></div><div class="qprog"><i style="width:'+pct(CD.i+1,n)+'%"></i></div></div><div class="obody">';
+  h+='<button type="button" class="flash'+(CD.flip?' on':'')+'" data-act="cd-flip"><span class="fl-q">'+esc(c.f)+'</span>'+(CD.flip?'<span class="fl-a">'+esc(c.b).replace(/\n/g,'<br>').replace(/▶([^<]*)/,'<b class="fl-tip">▶$1</b>')+'</span>':'<span class="small muted">눌러서 답 보기</span>')+'</button>';
+  h+='</div><div class="ofoot"><div class="ofoot-in">';
+  if(!CD.flip) h+='<button class="btn narrow" type="button" data-act="cd-prev"'+(CD.i===0?' disabled':'')+'>이전</button><button class="btn primary" type="button" data-act="cd-flip">답 보기</button>';
+  else h+='<button class="btn" type="button" data-act="cd-mark" data-v="0">'+IC.redo+' 다시 볼래요</button><button class="btn primary" type="button" data-act="cd-mark" data-v="1">'+IC.ok+' 외웠어요</button>';
+  h+='</div></div></div>';
+  return h;
+}
+function cardMark(v){ S.mem=S.mem||{}; var id=CD.ids[CD.i], m=S.mem[id]||{n:0}; m.k=v?1:0; m.n=(m.n||0)+1; m.t=Date.now(); S.mem[id]=m; var L=lg(); L.cd=(L.cd||0)+1; save();
+  if(CD.i<CD.ids.length-1){ CD.i++; CD.flip=false; renderOverlay(); } else { closeOverlay(CD.back); pop('카드를 모두 넘겼습니다. 「다시 볼래요」 카드는 다음에 먼저 나옵니다.'); } }
+function memPanelHTML(){
+  var f=S.cf||'all', L=cardPool(f), known=L.filter(function(c){ var m=memSt(c.id); return m&&m.k; }).length, again=L.filter(function(c){ var m=memSt(c.id); return m&&!m.k; }).length;
+  var h='<section class="panel"><div class="panel-h"><h2>암기 카드</h2><span>외움 '+known+' / '+L.length+(again?' · 다시 '+again:'')+'</span></div>';
+  h+='<p class="small muted">숫자·목록·이론을 한 장씩 외웁니다. 뒷면의 ▶ 줄이 외우는 요령입니다. 「다시 볼래요」를 누른 카드가 다음에 가장 먼저 나옵니다.</p>';
+  h+='<div class="chips">'+[['all','전체']].concat(Object.keys(CSUB).map(function(k){return [k,CSUB[k]];})).map(function(o){ return '<button class="chip" type="button" data-act="cf" data-v="'+o[0]+'" aria-pressed="'+(f===o[0])+'">'+o[1]+'</button>'; }).join('')+'</div>';
+  h+='<div class="qprog" style="margin:10px 0"><i style="width:'+pct(known,L.length||1)+'%"></i></div>';
+  h+='<button class="btn primary block" type="button" data-act="cd-start"'+(L.length?'':' disabled')+'>'+IC.play+' 카드 학습 시작 (모르는 카드 먼저)</button></section>';
+  h+='<div class="list">'+L.map(function(c){ var m=memSt(c.id); return '<button class="card" type="button" data-act="cd-one" data-id="'+c.id+'"><span class="meta"><span class="badge b-s">'+CSUB[c.s]+'</span>'+(m?(m.k?'<span class="badge b-ok">외움</span>':'<span class="badge b-ng">다시</span>'):'')+'</span><span class="ttl">'+esc(c.f)+'</span></button>'; }).join('')+'</div>';
+  return h;
+}
+/* 3차 면접 */
+function ivPool(f){ return IVQ.filter(function(q){ return !f||f==='all'||q.c===f; }); }
+function startIV(f,ids){ var L=ids||shuffle(ivPool(f||S.ivf||'all').map(function(q){return q.id;})); if(!L.length) return; IVS={ids:L,i:0,show:false,back:curView}; openOverlay('iv'); }
+function ivSay(txt){ if(!TTS) { pop('이 브라우저는 음성 읽기를 지원하지 않습니다.'); return; } TTS.cancel(); chunks(sayText(txt)).forEach(function(c){ var u=new SpeechSynthesisUtterance(c); u.lang='ko-KR'; u.rate=S.set.vr||1; if(lsVoice()) u.voice=lsVoice(); TTS.speak(u); }); }
+function ivHTML(){
+  var q=IVQ.filter(function(x){return x.id===IVS.ids[IVS.i];})[0], n=IVS.ids.length, memo=S.memo[q.id]||'';
+  var h='<div class="overlay" role="dialog" aria-label="3차 면접 연습"><div class="ohead"><div class="ohead-in"><button class="icon-btn" type="button" data-act="iv-close" aria-label="닫기">'+IC.x+'</button><div class="ohead-t"><b>3차 면접 · '+esc(IVCAT[q.c]||'')+'</b><small>'+(IVS.i+1)+' / '+n+'</small></div></div><div class="qprog"><i style="width:'+pct(IVS.i+1,n)+'%"></i></div></div><div class="obody">';
+  h+='<article class="qcard"><div class="qmeta"><span class="badge b-s">'+esc(IVCAT[q.c]||'')+'</span><span class="qid">'+q.id+'</span></div><h3 class="qstem">'+esc(q.q)+'</h3>';
+  h+='<div class="row"><button class="btn" type="button" data-act="iv-say" data-v="q" style="flex:1">'+IC.ear+' 질문 듣기</button>'+(IVS.show?'<button class="btn" type="button" data-act="iv-say" data-v="p" style="flex:1">'+IC.ear+' 요지 듣기</button>':'')+'</div>';
+  h+='<p class="small muted">먼저 소리 내어 1~2분 답해 보세요. 핵심만 적어 두면 이 기기에 저장됩니다.</p><textarea class="memo" data-memo="'+q.id+'" placeholder="내 답변 메모">'+esc(memo)+'</textarea>';
+  if(!IVS.show) h+='<button class="btn primary block" type="button" data-act="iv-show">답변 요지 보기</button>';
+  h+='</article>';
+  if(IVS.show){
+    h+='<section class="ans"><h4>답변 요지 (말할 순서)</h4><ol class="ivp">'+q.p.map(function(p){ return '<li>'+inline(p)+'</li>'; }).join('')+'</ol>';
+    if(q.tip) h+='<p class="knote"><b>요령</b> '+esc(q.tip)+'</p>';
+    h+='</section>';
+    h+='<button class="btn block ai-btn" type="button" data-act="iv-ai">'+IC.spark+' AI 면접관에게 내 답변 평가받기</button>';
+  }
+  h+='</div><div class="ofoot"><div class="ofoot-in"><button class="btn narrow" type="button" data-act="iv-prev"'+(IVS.i===0?' disabled':'')+'>이전</button><button class="btn primary" type="button" data-act="iv-next"'+(IVS.i>=n-1?' disabled':'')+'>다음 질문</button></div></div></div>';
+  return h;
+}
+function ivAIPrompt(q){
+  var memo=String(S.memo[q.id]||'').trim();
+  return '[산업안전지도사 3차 면접 — '+(IVCAT[q.c]||'')+']\n질문: '+q.q+'\n\n앱의 답변 요지:\n- '+q.p.join('\n- ')+'\n\n'+(memo?'수험생 답변 메모:\n'+memo.slice(0,2000)+'\n\n':'수험생 답변: (아직 작성하지 않음)\n\n')+
+    '면접위원(평가 항목: 전문지식·응용능력, 사명감·윤리의식, 의사발표의 정확성·논리성)의 눈으로 다음 순서로 답해 주세요.\n# 평가'+(memo?' — 수험생 답변의 강점·부족한 점과 예상 등급(상·중·하)':' — 이 질문으로 면접위원이 확인하려는 것')+'\n# 모범 답변 — 1분 분량으로 말하듯이(서론 한 문장 → 핵심 3가지 → 마무리)\n# 꼬리 질문 — 이어서 나올 질문 2개와 짧은 답\n# 말하기 요령 — 피해야 할 표현';
+}
+function ivPanelHTML(){
+  var f=S.ivf||'all', L=ivPool(f), done=L.filter(function(q){ return String(S.memo[q.id]||'').trim(); }).length;
+  var h='<section class="panel"><div class="panel-h"><h2>3차 면접 연습</h2><span>'+L.length+'문항 · 메모 '+done+'</span></div>';
+  h+='<p class="small muted">평가 항목: 전문지식·응용능력, 사명감·윤리의식, 의사발표의 정확성·논리성. 질문을 듣고 소리 내어 답한 뒤 요지와 비교하세요.</p>';
+  h+='<div class="chips">'+[['all','전체']].concat(Object.keys(IVCAT).map(function(k){return [k,IVCAT[k]];})).map(function(o){ return '<button class="chip" type="button" data-act="ivf" data-v="'+o[0]+'" aria-pressed="'+(f===o[0])+'">'+o[1]+'</button>'; }).join('')+'</div>';
+  h+='<button class="btn primary block" type="button" data-act="iv-start" style="margin-top:10px"'+(L.length?'':' disabled')+'>'+IC.play+' 무작위 면접 연습 시작</button></section>';
+  h+='<div class="list">'+L.map(function(q){ return '<button class="card" type="button" data-act="iv-one" data-id="'+q.id+'"><span class="meta"><span class="badge b-s">'+IVCAT[q.c]+'</span>'+(String(S.memo[q.id]||'').trim()?'<span class="badge b-ok">메모</span>':'')+'</span><span class="ttl">'+esc(q.q)+'</span></button>'; }).join('')+'</div>';
+  return h;
+}
+
 /* ═════════ ROUTER ═════════ */
 var VIEWS={home:viewHome,plan:viewPlan,p1:viewP1,p2:viewP2,notes:viewNotes,terms:viewTerms};
-var OVK={quiz:1,mock:1,result:1,q2:1,set2:1,listen:1,search:1};
+var OVK={quiz:1,mock:1,result:1,q2:1,set2:1,listen:1,search:1,card:1,iv:1};
 var curView='home';
 function route(){
   var h=location.hash.replace('#','');
   if(OVK[h]){
     if(h==='listen'&&!LS&&TTS&&lscValid()) lsFromSaved();
     if(h==='quiz'&&!Q&&curValid()){ var c0=S.cur; Q={mode:'learn',ids:c0.ids,i:Math.min(c0.i||0,c0.ids.length-1),ans:c0.ans||{},title:c0.title,back:c0.back||'home',sv:true}; }
-    var ok=(h==='quiz'&&Q&&Q.mode!=='mock')||(h==='mock'&&Q&&Q.mode==='mock'&&S.mock&&!S.mock.done)||(h==='result'&&R)||(h==='q2'&&D2)||(h==='set2'&&SET2)||(h==='listen'&&LS)||(h==='search'&&SR);
+    var ok=(h==='quiz'&&Q&&Q.mode!=='mock')||(h==='mock'&&Q&&Q.mode==='mock'&&S.mock&&!S.mock.done)||(h==='result'&&R)||(h==='q2'&&D2)||(h==='set2'&&SET2)||(h==='listen'&&LS)||(h==='search'&&SR)||(h==='card'&&CD)||(h==='iv'&&IVS);
     if(!ok){ location.replace('#'+curView); return; }
     if(!OV) OV=h;
     renderOverlay(); return;
@@ -1512,6 +1601,23 @@ document.addEventListener('click',function(e){
     case 'nav': location.hash=d.to; break;
     case 'settings': $('#sheet').innerHTML=settingsHTML(false); break;
     case 'search': openSearch(); break;
+    case 'tt': S.tt=d.v; save(); rerender(); break;
+    case 'cf': S.cf=d.v; save(); rerender(); break;
+    case 'ivf': S.ivf=d.v; save(); rerender(); break;
+    case 'cd-start': startCards(S.cf||'all'); break;
+    case 'cd-one': { var cl=cardPool(S.cf||'all').map(function(c){return c.id;}); var ci=cl.indexOf(d.id); startCards(null,cl); if(CD) CD.i=ci<0?0:ci; renderOverlay(); break; }
+    case 'cd-flip': CD.flip=!CD.flip; renderOverlay(true); break;
+    case 'cd-prev': if(CD.i>0){ CD.i--; CD.flip=false; renderOverlay(); } break;
+    case 'cd-mark': cardMark(d.v==='1'); break;
+    case 'cd-close': closeOverlay(CD.back); break;
+    case 'iv-start': startIV(S.ivf||'all'); break;
+    case 'iv-one': { var il=ivPool(S.ivf||'all').map(function(q){return q.id;}); var ii=il.indexOf(d.id); startIV(null,il); if(IVS) IVS.i=ii<0?0:ii; renderOverlay(); break; }
+    case 'iv-show': IVS.show=true; var Li=lg(); Li.iv=(Li.iv||0)+1; save(); renderOverlay(true); break;
+    case 'iv-prev': if(IVS.i>0){ IVS.i--; IVS.show=false; if(TTS) TTS.cancel(); renderOverlay(); } break;
+    case 'iv-next': if(IVS.i<IVS.ids.length-1){ IVS.i++; IVS.show=false; if(TTS) TTS.cancel(); renderOverlay(); } break;
+    case 'iv-say': { var iq=IVQ.filter(function(x){return x.id===IVS.ids[IVS.i];})[0]; ivSay(d.v==='q'?iq.q:iq.p.join('. ')); break; }
+    case 'iv-ai': { var aq2=IVQ.filter(function(x){return x.id===IVS.ids[IVS.i];})[0]; openAI('iv:'+aq2.id+':'+hsh(String(S.memo[aq2.id]||'').trim()),'AI 면접관 · '+aq2.id,ivAIPrompt(aq2)); break; }
+    case 'iv-close': if(TTS) TTS.cancel(); closeOverlay(IVS.back); break;
     case 'srch-close': closeOverlay(SR.back); break;
     case 'srch-f': SR.f=d.v; SR.n=30; renderOverlay(true); break;
     case 'srch-more': SR.n+=30; srchPaint(); break;

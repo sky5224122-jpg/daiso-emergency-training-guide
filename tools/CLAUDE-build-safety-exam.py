@@ -24,6 +24,7 @@ def data_files():
     files += sorted(DATA.glob('CLAUDE-q1-*.js'), key=order_key)
     files += sorted(DATA.glob('CLAUDE-ex-*.js'))
     files += sorted(DATA.glob('CLAUDE-q2-*.js'))
+    files += sorted(DATA.glob('CLAUDE-cards*.js')) + sorted(DATA.glob('CLAUDE-iv*.js'))
     return files
 
 
