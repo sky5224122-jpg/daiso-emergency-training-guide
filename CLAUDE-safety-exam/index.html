@@ -629,6 +629,50 @@ function cnt1(f){ return QB1.filter(f).length; }
 var CNT={g:cnt1(function(q){return q.t==='g';}),e:cnt1(function(q){return q.t==='e';})};
 function stat1(list){ var solved=0,c=0,w=0; list.forEach(function(q){ var r=S.rec[q.id]; if(r){ solved++; c+=r.c; w+=r.w; } }); return {solved:solved,c:c,w:w,acc:(c+w)?pct(c,c+w):null}; }
 function wrongList(){ return QB1.filter(function(q){ var r=S.rec[q.id]; return r && r.last===0; }); }
+/* ── 약점 진단: 과목·주제별 정답률로 약한 주제를 찾아 바로 풀게 한다 ── */
+function weakData(){
+  var G={}, sub={}, tot={c:0,w:0,solved:0};
+  SKEYS.forEach(function(k){ sub[k]={c:0,w:0,solved:0,n:0}; });
+  QB1.forEach(function(q){ var r=S.rec[q.id], b=sub[q.s]; if(b) b.n++;
+    var key=q.s+'|'+q.tp, g=G[key]||(G[key]={s:q.s,tp:q.tp,c:0,w:0,solved:0,n:0,wrongNow:0}); g.n++;
+    if(!r) return; g.c+=r.c; g.w+=r.w; g.solved++; if(r.last===0) g.wrongNow++;
+    if(b){ b.c+=r.c; b.w+=r.w; b.solved++; } tot.c+=r.c; tot.w+=r.w; tot.solved++; });
+  var topics=Object.keys(G).map(function(k){ var g=G[k], a=g.c+g.w; g.att=a; g.acc=a?Math.round(g.c*100/a):null;
+    g.risk=(g.w+1)/(a+2); return g; }).filter(function(g){ return g.att>=3; })
+    .sort(function(x,y){ return y.risk-x.risk || y.w-x.w; });
+  return {sub:sub,tot:tot,weak:topics.filter(function(g){ return g.acc<80; }).slice(0,5),cnt:topics.length};
+}
+function weakPick(list,max){ /* 최근 오답 → 안 푼 문항 → 나머지 순으로 최대 max개 */
+  var A=[],B=[],C=[]; list.forEach(function(g){ QB1.forEach(function(q){ if(q.s!==g.s||q.tp!==g.tp) return; var r=S.rec[q.id]; (r?(r.last===0?A:C):B).push(q.id); }); });
+  return shuffle(A).concat(shuffle(B),shuffle(C)).slice(0,max||20);
+}
+function weakHTML(){
+  var W=weakData(), t=W.tot, att=t.c+t.w, h='';
+  h+='<section class="panel"><div class="panel-h"><h2>약점 진단</h2><span>1차 누적 '+att+'회 풀이 · '+t.solved+'/'+QB1.length+'문항</span></div>';
+  if(att<20){ h+='<div class="empty">진단하려면 1차 문제를 20회 이상 풀어 주세요. 지금 '+att+'회 풀었습니다.</div><button class="btn primary block" type="button" data-act="today">'+IC.play+' 오늘의 20문제 풀기</button></section>'; return h; }
+  h+='<div class="prog">';
+  var low=null;
+  SKEYS.forEach(function(k){ var b=W.sub[k], a=b.c+b.w, acc=a?Math.round(b.c*100/a):null;
+    if(acc!=null && acc<40) low=low||SUBJ[k].short;
+    h+='<div class="prog-row"><b>'+SUBJ[k].short+'</b><div class="bar"><i style="width:'+(acc||0)+'%;background:'+(acc==null?'var(--line-2)':acc<40?'var(--sig-red)':acc<60?'var(--sig-yellow)':'var(--sig-green)')+'"></i></div><span class="mono">'+(acc==null?'아직 없음':acc+'% · '+a+'회')+'</span></div>'; });
+  h+='</div><p class="small muted">빨강 40% 미만(과락 위험) · 노랑 60% 미만 · 초록 60% 이상. 합격선은 과목당 40점 이상, 평균 60점 이상입니다.</p>';
+  if(low) h+='<div class="notice"><b>과락 주의: '+low+'</b><span>정답률이 40% 미만입니다. 아래 약한 주제부터 풀어 보세요.</span></div>';
+  h+='</section><section class="panel"><div class="panel-h"><h2>가장 약한 주제</h2><span>3회 이상 푼 주제 '+W.cnt+'개 중</span></div>';
+  if(!W.weak.length) h+='<div class="empty">정답률 80% 미만인 주제가 없습니다. 안 푼 주제를 넓혀 가세요.</div>';
+  else {
+    h+='<div class="tlist">';
+    W.weak.forEach(function(g,i){ h+='<button class="trow" type="button" data-act="weak-tp" data-i="'+i+'"><b>'+(i+1)+'. <span class="badge b-s">'+SUBJ[g.s].short+'</span> '+esc(g.tp)+'</b><span class="cnt">'+g.acc+'% · '+g.att+'회 · '+g.solved+'/'+g.n+'</span><span class="bar"><i style="width:'+g.acc+'%;background:var(--sig-red)"></i></span></button>'; });
+    h+='</div><button class="btn primary block" type="button" data-act="weak-mix">'+IC.play+' 약한 주제 '+W.weak.length+'개 섞어 20문항 풀기</button>';
+    h+='<p class="small muted">주제 하나를 누르면 그 주제의 최근 오답 → 안 푼 문항 → 맞힌 문항 순으로 최대 20문항을 풉니다.</p>';
+  }
+  h+='</section>';
+  var days=[], d=new Date();
+  for(var j=6;j>=0;j--){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()-j), L=(S.log||{})[dk(x)]; days.push({k:(x.getMonth()+1)+'/'+x.getDate(),n:L?L.n:0,c:L?L.c:0}); }
+  h+='<section class="panel"><div class="panel-h"><h2>최근 7일</h2><span>날짜별 풀이 수 · 정답률</span></div><div class="prog">';
+  days.forEach(function(x){ h+='<div class="prog-row"><b>'+x.k+'</b><div class="bar"><i style="width:'+pct(x.c,x.n)+'%"></i></div><span class="mono">'+(x.n?x.n+'문항 · '+pct(x.c,x.n)+'%':'쉼')+'</span></div>'; });
+  h+='</div></section>';
+  return h;
+}
 
 /* ═════════ VIEWS ═════════ */
 function viewHome(){
@@ -743,9 +787,10 @@ function viewNotes(){
   var wl=wrongList(), bm1=S.bm.filter(function(id){return BY1[id];}), bm2=S.bm.filter(function(id){return BY2[id];});
   var memos=Object.keys(S.memo).filter(function(id){ return BY2[id] && String(S.memo[id]).trim(); });
   h+='<section class="panel"><div class="panel-h"><h2>오답·북마크</h2><span>이 기기에 저장된 기록</span></div>';
-  h+='<div class="seg" role="group">'+[['wrong','오답 '+wl.length],['bm','북마크 '+(bm1.length+bm2.length)],['memo','2차 메모 '+memos.length]].map(function(o){ return '<button type="button" data-act="nt" data-v="'+o[0]+'" aria-pressed="'+(tab===o[0])+'">'+o[1]+'</button>'; }).join('')+'</div>';
+  h+='<div class="seg" role="group">'+[['weak','약점 진단'],['wrong','오답 '+wl.length],['bm','북마크 '+(bm1.length+bm2.length)],['memo','2차 메모 '+memos.length]].map(function(o){ return '<button type="button" data-act="nt" data-v="'+o[0]+'" aria-pressed="'+(tab===o[0])+'">'+o[1]+'</button>'; }).join('')+'</div>';
   if(tab==='wrong' && wl.length) h+='<button class="btn primary block" type="button" data-act="wrong-all">'+IC.redo+' 오답 '+wl.length+'문항 다시 풀기</button><button class="btn block" type="button" data-act="listen-wrong">'+IC.ear+' 오답 '+wl.length+'문항 음성으로 듣기</button>';
   if(tab==='bm' && bm1.length) h+='<button class="btn block" type="button" data-act="bm-all">'+IC.play+' 1차 북마크 '+bm1.length+'문항 풀기</button>';
+  if(tab==='weak') return h+'</section>'+weakHTML();
   h+='</section><div class="list">';
   function row1(q){ var r=S.rec[q.id]; return '<button class="card" type="button" data-act="open1" data-id="'+q.id+'"><span class="meta"><span class="badge b-s">'+SUBJ[q.s].short+'</span>'+tBadge(q)+'<span class="small muted">'+esc(q.tp)+'</span>'+(r?'<span class="badge '+(r.last?'b-ok':'b-ng')+'">'+(r.last?'최근 정답':'최근 오답')+' · '+r.w+'회 틀림</span>':'')+'</span><p>'+esc(q.q)+'</p></button>'; }
   function row2(q){ return '<button class="card" type="button" data-act="open2" data-id="'+q.id+'" data-list="notes"><span class="meta"><span class="badge b-s">2차 '+FIELD[q.fd].replace('공학','')+'</span><span class="badge b-s">'+(q.ty==='s'?'단답형':'논술형')+'</span><span class="small muted">'+esc(q.tp)+'</span></span><p>'+esc(q.q.replace(/\n/g,' '))+'</p></button>'; }
@@ -1655,6 +1700,8 @@ document.addEventListener('click',function(e){
     case 'start1': { var pool=filter1(); var ids=pool.map(function(q){return q.id;}); if(S.f1.ord==='rand') ids=shuffle(ids); if(S.f1.n) ids=ids.slice(0,S.f1.n); var ttl='1차 '+(S.f1.s==='all'?'전 과목':SUBJ[S.f1.s].short)+(S.f1.t==='g'?' · 빈출 유형':S.f1.t==='e'?' · 예상':S.f1.t==='k'?' · 기출':''); startLearn(ids,ttl); break; }
     case 'topic': { var ids2=QB1.filter(function(q){ return q.s===d.s && q.tp===d.tp && (S.f1.t==='all'||q.t===S.f1.t); }).map(function(q){return q.id;}); startLearn(S.f1.ord==='rand'?shuffle(ids2):ids2, SUBJ[d.s].short+' · '+d.tp); break; }
     case 'today': { var w=shuffle(wrongList()), un=shuffle(QB1.filter(function(q){return !S.rec[q.id];})), rest=shuffle(QB1.filter(function(q){ var r=S.rec[q.id]; return r&&r.last===1; })); var pick=w.concat(un,rest).slice(0,20).map(function(q){return q.id;}); startLearn(shuffle(pick),'오늘의 20문제'); break; }
+    case 'weak-tp': { var g0=weakData().weak[+d.i]; if(g0) startLearn(weakPick([g0],20),'약점 · '+SUBJ[g0.s].short+' · '+g0.tp); break; }
+    case 'weak-mix': { var wk=weakData().weak; if(wk.length) startLearn(weakPick(wk,20),'약한 주제 섞어 풀기'); break; }
     case 'wrong-all': startLearn(shuffle(wrongList().map(function(q){return q.id;})),'오답 다시 풀기'); break;
     case 'bm-all': startLearn(S.bm.filter(function(id){return BY1[id];}),'북마크 문항'); break;
     case 'open1': startLearn([d.id],'문항 다시 보기'); break;
